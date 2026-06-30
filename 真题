@@ -1,0 +1,165 @@
+# 查看当前namespace下的pod， 根据pod名称排个序
+```
+k get po --sort-by=.metadata.name
+```
+
+# 查看 pod log
+```
+k logs -f nginx-8d645fdb6-lhpzv -c pod中的指定容器
+```
+# Top 根据标签 查看所有namespace的 pod
+```
+ k top po -l <label key value> -A(所有ns)
+
+```
+
+# 扩容
+
+```
+k edit deployment nginx
+
+k scale --replicas=3 deployment ngnix
+```
+
+# 查看node 状态, 查看有多少节点为ready状态，并且去除包含NoSchedule污点的节点
+```
+k get node | grep -i ready
+
+k describe node | grep Taint | grep NoSchedule
+```
+
+# 节点维护
+将node1节点设置为不可用，重新调度该节点上所有pod
+
+```
+k cordon <node>
+```
+
+node 下线，但是pod还在该节点上，需要迁移走
+```
+k drain cka-node1 --delete-emptydir-data --ignore-daemonsets --force
+```
+
+node上线
+```
+k uncordon cka-node1
+```
+
+# 指定节点部署
+
+## 部署pod在指定标签的node节点上
+```
+#1. 查看node标签
+k get node --show-labels
+
+#2. 如果没有指定标签 打一个
+k label node cka-node1 disk=spinning
+
+#3. 创建yaml文件
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-feergtrw3
+  labels:
+    env: test
+spec:
+  containers:
+  - name: nginx
+    image: 192.168.162.133:443/cka-test/nginx:latest
+    imagePullPolicy: IfNotPresent
+  nodeSelector:
+    disk: spinning
+
+#4. Create -f
+ k create -f pod-nginx-selector-disk.yaml
+```
+
+## 部署pod在指定name的pod节点上
+```
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-yuiih234
+  labels:
+    env: test
+spec:
+  containers:
+  - name: nginx
+    image: 192.168.162.133:443/cka-test/nginx:latest
+    imagePullPolicy: IfNotPresent
+  nodeName: cka-node2
+```
+
+# 一个pod部署多个容器
+```
+apiVersion: v1
+kind: Pod
+metadata:
+  name: multi-pod
+spec:
+  containers:
+    - name: nginx
+      image: 192.168.162.133:443/cka-test/nginx:latest
+    - name: redis
+      image: 192.168.162.133:443/cka-test/redis:latest
+      
+```
+
+# Service
+重新配置一个已经存在的deployment 叫front-end 在名字为nginx的容器里面添加一个端口配置，名字为http, 暴露端口号80, 再创建一个service front-end-svc，暴露http端口， service类型为NodePort
+```
+k edit deployment front-end
+
+加上
+- containerPort: 80
+    name: http
+    protocol: TCP
+
+k expose deployment front-end --name=front-end-svc --port=80 --target-port=http --type=NodePort
+```
+
+# Ingress考题分析
+在ing-internal命名空间下创建一个ingress, 名字为pong, 代理的service为hi, 端口为5678，配置路径/hi. 验证：访问curl -kL <internal_ip>/hi 会返回hi
+
+解题：https://kubernetes.io/zh-cn/docs/concepts/services-networking/ingress/
+
+```
+k exec -it nginx-547c9668dc-6mv55 /bin/bash
+cd /usr/share/nginx/html
+mkdir hi
+echo "hi" > hi/index.html
+exit
+
+curl 10.101.153.155:80/hi/
+```
+
+```
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pong
+  namespace: default 
+spec:
+  ingressClassName: nginx
+  rules:
+  - http:
+      paths:
+      - path: /hi
+        pathType: Prefix
+        backend:
+          service:
+            name: front-end-svc
+            port:
+              number: 80
+
+
+curl http://localhost:32192/hi
+
+```
+
+# Sidecar 添加
+题目： 添加一个名为busybox且镜像为busybox得sidecar到一个已经存在得名为legacy-ap得pod上，这个sidecar的启动命令为
+```bash
+/bin/sh, -c, 'tail -n+1 -f /var/log/legacy-ap.log'
+```
+并且这个sidecar和原有的镜像挂在一个名为logs的volume，挂在的目录为/var/log

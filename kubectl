@@ -1,0 +1,34 @@
+
+# Create/delete
+
+```
+k create deployment nginx --image=192.168.162.133:443/cka-test/nginx:latest --dry-run=client -oyaml
+
+k create deployment nginx --image=192.168.162.133:443/cka-test/nginx:latest
+deployment.apps/nginx created
+
+k get deployment
+NAME    READY   UP-TO-DATE   AVAILABLE   AGE
+nginx   1/1     1            1           13s
+
+k delete deployment nginx
+deployment.apps "nginx" deleted from default namespace
+```
+
+# 排序
+
+```
+k get services --sort-by=.metadata.name
+```
+
+# log查看
+```
+k logs -f nginx-8d645fdb6-lhpzv -c pod中的指定容器
+```
+
+# Top 查看节点和pod的使用量
+```
+ k top nodes
+
+ k top po -l <label key value> -A(所有ns)
+```
